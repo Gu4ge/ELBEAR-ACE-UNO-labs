@@ -32,30 +32,16 @@ static bool memoryInfoReady = false;
 static volatile uint8_t faultCode = 0;
 static uint32_t faultCount = 0;
 
-// Номер задачи с имитируемым отказом и номер восстанавливаемой задачи
-// Значение -1 означает отсутствие такой задачи
 static int8_t injectedTask = -1;
-static int8_t recoveringTask = -1;
 
-// Признак необходимости перезапуска после реального отказа
-static bool resetRequired = false;
-
-// Фиксирует первую ошибку текущей аварии и увеличивает счетчик
-// При реальном отказе запрещает восстановление через CLEAR
-// Вызывается только внутри критической секции
-static void LatchFault(uint8_t index, bool simulated) {
-  if (faultCode == 0) {
+// Сохраняет первую причину Safe до перезапуска
+static void LatchFault(uint8_t index) {
+  if (!faultCode) {
     faultCode = index + 1;
     ++faultCount;
   }
-
-  if (!simulated) {
-    resetRequired = true;
-    recoveringTask = -1;
-  }
 }
 
-// Задает начальное время heartbeat всех задач и точку отсчета запуска
 void InitHeartbeat() {
   startupTick = xTaskGetTickCount();
 
@@ -107,7 +93,6 @@ bool IsHeartbeatMonitoringReady() {
 }
 
 // Проверяет активность всех задач за полное окно наблюдения 200 мс
-// После CLEAR снимает ошибку только при успешном восстановлении всех задач
 void CheckHeartbeatWindow() {
   taskENTER_CRITICAL();
 
@@ -127,38 +112,8 @@ void CheckHeartbeatWindow() {
 
     const uint8_t missing = static_cast<uint8_t>(ALL_HEARTBEAT_BITS & ~lastActivityMask);
 
-    if (recoveringTask >= 0) {
-      // После CLEAR проверяем и биты активности, и свежесть heartbeat
-      uint8_t unhealthy = missing;
-
-      for (uint8_t i = 0; i < TASK_COUNT; ++i) {
-        if (static_cast<TickType_t>(now - heartbeat[i]) > HEARTBEAT_TIMEOUT) {
-          unhealthy |= static_cast<uint8_t>(1U << i);
-        }
-      }
-
-      if (unhealthy == 0 && !resetRequired) {
-        faultCode = 0;
-        recoveringTask = -1;
-      }
-      else {
-        // Неудачное восстановление требует перезапуска
-        for (uint8_t i = 0; i < TASK_COUNT; ++i) {
-          if (unhealthy & (1U << i)) {
-            LatchFault(i, false);
-          }
-        }
-
-        recoveringTask = -1;
-      }
-    }
-    else {
-      // Регистрируем задачи без подтверждения активности
-      for (uint8_t i = 0; i < TASK_COUNT; ++i) {
-        if (missing & (1U << i)) {
-          LatchFault(i, injectedTask == static_cast<int8_t>(i));
-        }
-      }
+    for (uint8_t i = 0; i < TASK_COUNT; ++i) {
+      if (missing & (1U << i)) LatchFault(i);
     }
   }
 
@@ -231,7 +186,7 @@ bool ReadMemoryInfo(MemoryInfo& info) {
 }
 
 // Повторно проверяет таймаут heartbeat и при необходимости фиксирует отказ
-// Для задачи, восстанавливаемой после CLEAR, ожидается проверка полного окна
+
 void SetFault(TaskId id) {
   const uint8_t index = static_cast<uint8_t>(id);
 
@@ -242,9 +197,8 @@ void SetFault(TaskId id) {
 
   const TickType_t now = xTaskGetTickCount();
 
-  if (static_cast<TickType_t>(now - heartbeat[index]) > HEARTBEAT_TIMEOUT &&
-      recoveringTask != static_cast<int8_t>(index)) {
-    LatchFault(index, injectedTask == static_cast<int8_t>(index));
+  if (static_cast<TickType_t>(now - heartbeat[index]) > HEARTBEAT_TIMEOUT) {
+    LatchFault(index);
   }
 
   taskEXIT_CRITICAL();
@@ -289,7 +243,7 @@ void SyncFaultState(ControllerState& state) {
 }
 
 // Включает имитацию отказа указанной задачи путем отключения ее heartbeat
-// Разрешает имитацию только при отсутствии ошибки и процесса восстановления
+// Разрешает имитацию только при отсутствии ошибки
 bool InjectFault(int32_t taskNumber) {
   if (taskNumber < 0 || taskNumber >= TASK_COUNT) {
     return false;
@@ -298,8 +252,6 @@ bool InjectFault(int32_t taskNumber) {
   taskENTER_CRITICAL();
 
   const bool allowed = injectedTask == -1 &&
-                       recoveringTask == -1 &&
-                       !resetRequired &&
                        faultCode == 0;
 
   if (allowed) {
@@ -311,44 +263,19 @@ bool InjectFault(int32_t taskNumber) {
   return allowed;
 }
 
-// Начинает восстановление после обнаруженного имитируемого отказа
-// Разрешает heartbeat и запускает новое окно наблюдения
-// Сам код ошибки будет снят после успешной проверки этого окна
+// CLEAR отменяет только еще не обнаруженную имитацию
 bool RequestClearFault() {
   taskENTER_CRITICAL();
-
-  const bool allowed = !resetRequired &&
-                       recoveringTask == -1 &&
-                       injectedTask >= 0 &&
-                       faultCode == injectedTask + 1;
-
-  if (allowed) {
-    recoveringTask = injectedTask;
-    injectedTask = -1;
-    activityMask = 0;
-    windowStart = xTaskGetTickCount();
-    windowStarted = true;
-  }
-
+  const bool allowed = !faultCode && injectedTask >= 0;
+  if (allowed) injectedTask = -1;
   taskEXIT_CRITICAL();
-
   return allowed;
 }
 
-// Проверяет, ожидается ли завершение восстановления после CLEAR
-bool IsRecoveryPending() {
+bool IsResetRequired() { return IsFaultActive(); }
+
+void Alarm(uint8_t code) {
   taskENTER_CRITICAL();
-  const bool pending = recoveringTask >= 0;
+  LatchFault(code - 1);
   taskEXIT_CRITICAL();
-
-  return pending;
-}
-
-// Проверяет, требуется ли перезапуск контроллера после реального отказа
-bool IsResetRequired() {
-  taskENTER_CRITICAL();
-  const bool required = resetRequired;
-  taskEXIT_CRITICAL();
-
-  return required;
 }

@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "Node.h"
 #include "RTOS.h"
 #include "RTOSConfig.h"
 #include "Controller.h"
@@ -13,7 +14,7 @@ void TaskPattern(void* pvParameters) {
 
   TickType_t lastWakeTime = xTaskGetTickCount();
 
-  TaskTiming timing(TaskId::Pattern, PATTERN_PERIOD * portTICK_PERIOD_MS * 1000UL);
+  static TaskTiming timing(TaskId::Pattern, PATTERN_PERIOD * portTICK_PERIOD_MS * 1000UL);
 
   // Текущее время внутри цикла анимации
   uint32_t elapsedMs = 0;
@@ -21,7 +22,7 @@ void TaskPattern(void* pvParameters) {
   LedFrame frame;
   Command cmd;
 
-  ControllerState snapshot;
+  static ControllerState snapshot, oldState, candidate;
 
   for (;;) {
     timing.Begin(lastWakeTime);
@@ -38,12 +39,18 @@ void TaskPattern(void* pvParameters) {
 
         SyncFaultState(controllerState);
 
-        ControllerState oldState = controllerState;
+        oldState = controllerState;
 
         bool success = false;
 
         switch (cmd.type) {
           // Включаем имитацию отказа указанной задачи
+          case CommandType::AutoManual:
+          case CommandType::Angle:
+          case CommandType::SensorFault:
+          case CommandType::Calibrate:
+            success = NodeCommand(cmd);
+            break;
           case CommandType::Fault:
             {
               success = InjectFault(cmd.value);
@@ -51,7 +58,7 @@ void TaskPattern(void* pvParameters) {
               break;
             }
 
-          // Запрашиваем восстановление после имитируемого отказа
+          // Отменяем имитацию до фиксации отказа
           case CommandType::Clear:
             {
               success = RequestClearFault();
@@ -62,7 +69,7 @@ void TaskPattern(void* pvParameters) {
           default:
             {
               // Проверяем команду на копии состояния
-              ControllerState candidate = controllerState;
+              candidate = controllerState;
               success = ProcessCommand(candidate, cmd);
 
               // Повторно проверяем аварию и применяем изменения без прерываний
@@ -98,8 +105,8 @@ void TaskPattern(void* pvParameters) {
       }
 
       // Сохраняем снимок состояния и освобождаем мьютекс перед расчетом кадра
+      ControlStep();
       SyncFaultState(controllerState);
-
       snapshot = controllerState;
 
       xSemaphoreGive(stateMutex);
@@ -129,6 +136,7 @@ void TaskPattern(void* pvParameters) {
         }
 
         // Заменяем предыдущий кадр в очереди самым новым
+        Indicate(frame, snapshot.brightness);
         xQueueOverwrite(ledQueue, &frame);
 
         // Продвигаем время анимации на один период задачи

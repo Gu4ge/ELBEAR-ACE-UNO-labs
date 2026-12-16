@@ -85,11 +85,11 @@ bool InitTasks() {
 
   success &= (xTaskCreate(TaskPattern, "Pattern", STACK_SIZE, nullptr, PATTERN_PRIORITY, &patternHandle) == pdPASS);
 
-  success &= (xTaskCreate(TaskActuator, "Actuator", STACK_SIZE, nullptr, ACTUATOR_PRIORITY, &actuatorHandle) == pdPASS);
+  success &= (xTaskCreate(TaskActuator, "Actuator", STACK_SIZE + 16, nullptr, ACTUATOR_PRIORITY, &actuatorHandle) == pdPASS);
 
   success &= (xTaskCreate(TaskDiagnostics, "Diagnostics", STACK_SIZE, nullptr, DIAGNOSTICS_PRIORITY, &diagnosticsHandle) == pdPASS);
 
-  success &= (xTaskCreate(TaskTelemetry, "Telemetry", STACK_SIZE, nullptr, TELEMETRY_PRIORITY, &telemetryHandle) == pdPASS);
+  success &= (xTaskCreate(TaskTelemetry, "Telemetry", STACK_SIZE + 32, nullptr, TELEMETRY_PRIORITY, &telemetryHandle) == pdPASS);
 
   return success;
 }

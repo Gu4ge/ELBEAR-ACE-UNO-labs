@@ -3,27 +3,10 @@
 // Общее состояние контроллера с начальными значениями из ControllerState
 ControllerState controllerState;
 
-// Изменяет общий период двух групп, по возможности сохраняя соотношение их длительностей
-// Время каждой группы ограничивается допустимыми границами
+// Поровну делит период между двумя группами с учетом нечетных значений
 static void SetGroupPeriod(ControllerState& state, uint32_t period) {
-  const uint32_t oldGroupPeriod = state.group1PeriodMs + state.group2PeriodMs;
-
-  uint32_t group1 = period * state.group1PeriodMs / oldGroupPeriod;
-
-  if (group1 < MIN_GROUP_PERIOD_MS)
-    group1 = MIN_GROUP_PERIOD_MS;
-
-  if (group1 > period - MIN_GROUP_PERIOD_MS)
-    group1 = period - MIN_GROUP_PERIOD_MS;
-
-  if (group1 > MAX_GROUP_PERIOD_MS)
-    group1 = MAX_GROUP_PERIOD_MS;
-
-  if (period - group1 > MAX_GROUP_PERIOD_MS)
-    group1 = period - MAX_GROUP_PERIOD_MS;
-
-  state.group1PeriodMs = group1;
-  state.group2PeriodMs = period - group1;
+  state.group1PeriodMs = period / 2;
+  state.group2PeriodMs = period - state.group1PeriodMs;
 }
 
 // Устанавливает период анимации и согласует с ним длительности двух групп
@@ -50,16 +33,6 @@ bool ProcessCommand(ControllerState& state, const Command& cmd) {
           return false;
 
         state.mode = static_cast<PatternMode>(cmd.value);
-
-        return true;
-      }
-
-    // Переключение на следующий режим с возвратом от последнего к первому
-    case CommandType::NextMode:
-      {
-        uint8_t mode = static_cast<uint8_t>(state.mode);
-
-        state.mode = static_cast<PatternMode>((mode + 1) % 4);
 
         return true;
       }

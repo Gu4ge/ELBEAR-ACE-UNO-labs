@@ -2,11 +2,11 @@
 #include "RTOS.h"
 #include "Diagnostics.h"
 
-// Задаёт время подавления дребезга кнопки
+// Задает время подавления дребезга кнопки
 DebouncedButton::DebouncedButton(uint32_t debounceMs) : debounceMs_(debounceMs) {}
 
 // Обновляет состояние кнопки с подавлением дребезга
-// Возвращает true только при новом подтверждённом нажатии
+// Возвращает true только при новом подтвержденном нажатии
 bool DebouncedButton::Update(bool rawPressed, uint32_t nowMs) {
   // Запоминаем изменение входного сигнала и его время
   if (rawPressed != rawPressed_) {
@@ -50,7 +50,7 @@ void QueueButtonCommand(CommandType type) {
   if (IsFaultActive())
     return;
 
-  const Command cmd(type, 0, CommandSource::Button);
+  const Command cmd(type, type == CommandType::AutoManual ? 2 : 0, CommandSource::Button);
 
   if (xQueueSend(commandQueue, &cmd, 0) != pdPASS) {
     taskENTER_CRITICAL();

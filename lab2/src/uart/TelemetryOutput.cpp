@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "Node.h"
 #include <stdarg.h>
 #include "TelemetryOutput.h"
 #include "TelemetryFormat.h"
@@ -150,13 +151,12 @@ static __attribute__((noinline)) bool PrintTimingInfo(TaskId id) {
                         static_cast<unsigned long>(info.deadlineMisses));
 }
 
-// Выводит маску активности, счетчик аварий, признаки восстановления
-// и необходимости перезапуска, а также потери команд кнопок
+// Выводит маску активности, счетчик аварий
+// и признак необходимости перезапуска, а также потери команд кнопок
 static __attribute__((noinline)) bool PrintDiagnostics() {
-  return QueueFormatted("DIAG HB=0x%02X ERRORS=%lu REC=%u RESET=%u BTN_DROP=%lu\r\n",
+  return QueueFormatted("DIAG HB=0x%02X ERRORS=%lu RESET=%u BTN_DROP=%lu\r\n",
                         static_cast<unsigned int>(GetLastHeartbeatMask()),
                         static_cast<unsigned long>(GetFaultCount()),
-                        static_cast<unsigned int>(IsRecoveryPending()),
                         static_cast<unsigned int>(IsResetRequired()),
                         static_cast<unsigned long>(GetDroppedButtonCommands()));
 }
@@ -168,11 +168,9 @@ static __attribute__((noinline)) bool PrintTxInfo() {
                         static_cast<unsigned long>(formatErrors));
 }
 
-// Помещает в буфер сообщение об обнаружении ошибки или ее снятии
+// Помещает в буфер сообщение о первой аварии до сброса платы
 bool QueueFaultChange(uint8_t faultCode) {
-  return faultCode != 0
-    ? QueueFormatted("FAULT DETECTED: %u\r\n", static_cast<unsigned int>(faultCode))
-    : QueueText("FAULT CLEARED\r\n");
+  return QueueFormatted("ALARM Safe CODE=%u RESET REQUIRED\r\n", unsigned(faultCode));
 }
 
 // Помещает в буфер один раздел ответа STATUS за один вызов
@@ -201,6 +199,17 @@ bool ProcessStatusOutput(StatusSection& section, ControllerState& state) {
         : QueueText("MEM NOT_READY\r\n");
       break;
 
+    case StatusSection::Sensors: {
+      static NodeData n;
+      n = ReadNode();
+      queued = QueueFormatted("FSM=%s ANGLE=%u TARGET=%u ECO=%u EVENT_MS=%lu DANGERS=%lu\r\n"
+                              "RAW_MM=%u MM=%u RANGE_OK=%u RANGE_MS=%lu PIR_SRC=%s PIR=%u PIR_OK=%u PIR_MS=%lu RANGE_ERR=%lu ANGLE_ERR=%lu\r\n",
+                              ModeName(n.mode), unsigned(n.angle), unsigned(n.target), unsigned(n.eco),
+                              (unsigned long)n.eventMs, (unsigned long)n.dangers,
+                              unsigned(n.raw), unsigned(n.mm), unsigned(n.rangeOK), (unsigned long)n.rangeMs,
+                              USE_PIR ? "HC-SR505" : "OFF", unsigned(n.motion), unsigned(n.pirOK), (unsigned long)n.pirMs, (unsigned long)n.rangeErrors, (unsigned long)n.angleErrors);
+      break;
+    }
     case StatusSection::TimingInput:
     case StatusSection::TimingPattern:
     case StatusSection::TimingActuator:
@@ -242,10 +251,14 @@ void QueuePeriodicState() {
 
   SyncFaultState(snapshot);
 
-  QueueFormatted("TEL MODE=%u PERIOD=%lu BRIGHT=%u FAULT=%u HB=0x%02X\r\n",
+  static NodeData n;
+  n = ReadNode();
+  QueueFormatted("TEL %s MM=%u PIR=%s ANG=%u ECO=%u MODE=%u PERIOD=%lu BRIGHT=%u FAULT=%u HB=0x%02X\r\n",
+                 ModeName(n.mode), unsigned(n.mm), USE_PIR ? (n.motion ? "1" : "0") : "OFF", unsigned(n.angle), unsigned(n.eco),
                  static_cast<unsigned int>(snapshot.mode),
                  static_cast<unsigned long>(GetAnimationPeriod(snapshot)),
                  static_cast<unsigned int>(snapshot.brightness),
                  static_cast<unsigned int>(snapshot.faultCode),
                  static_cast<unsigned int>(GetLastHeartbeatMask()));
 }
+

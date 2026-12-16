@@ -1,10 +1,10 @@
 #include <Arduino.h>
+#include "Node.h"
 #include "RTOS.h"
 #include "RTOSConfig.h"
 #include "Buttons.h"
 #include "Diagnostics.h"
 #include "Hardware.h"
-#include "Patterns.h"
 #include "Timing.h"
 #include "Telemetry.h"
 
@@ -24,9 +24,9 @@ void TaskInput(void* pvParameters) {
 
     const uint32_t nowMs = static_cast<uint32_t>(xTaskGetTickCount()) * portTICK_PERIOD_MS;
 
-    // Первая кнопка переключает режим анимации
+    // Первая кнопка переключает AUTO и MANUAL
     if (button1.Update(ReadButton1(), nowMs)) {
-      QueueButtonCommand(CommandType::NextMode);
+      QueueButtonCommand(CommandType::AutoManual);
     }
 
     // Вторая кнопка переключает скорость анимации
@@ -42,8 +42,7 @@ void TaskInput(void* pvParameters) {
   }
 }
 
-// Каждые 10 мс передает кадр драйверу светодиодов
-// При аварии выводит код ошибки и дополнительно контролирует TaskDiagnostics
+// Обновляет привод и светодиоды каждые 10 мс и проверяет активность диагностики
 void TaskActuator(void* pvParameters) {
   (void)pvParameters;
 
@@ -56,8 +55,6 @@ void TaskActuator(void* pvParameters) {
 
   LedFrame frame;
 
-  bool wasFaultActive = false;
-
   for (;;) {
     timing.Begin(lastWakeTime);
 
@@ -68,29 +65,10 @@ void TaskActuator(void* pvParameters) {
       }
     }
 
-    const uint8_t faultCode = GetFaultCode();
-
-    if (faultCode != 0) {
-      CalculateFaultPattern(frame, faultCode);
-
+    ServoStep();
+    // В Safe код ошибки выводится напрямую из прерывания ШИМ
+    if (!IsFaultActive() && xQueueReceive(ledQueue, &frame, 0) == pdPASS)
       ApplyLedFrame(frame);
-
-      wasFaultActive = true;
-    } else {
-      // После снятия ошибки очищаем аварийный кадр
-      if (wasFaultActive) {
-        frame = LedFrame{};
-
-        ApplyLedFrame(frame);
-
-        wasFaultActive = false;
-      }
-
-      // Получаем новый кадр без ожидания и передаем его драйверу
-      if (xQueueReceive(ledQueue, &frame, 0) == pdPASS) {
-        ApplyLedFrame(frame);
-      }
-    }
 
     UpdateHeartbeat(TaskId::Actuator);
 
@@ -124,6 +102,7 @@ void TaskDiagnostics(void* pvParameters) {
 
         if (!CheckHeartbeat(id)) {
           SetFault(id);
+          if (id == TaskId::Actuator) ServoStep();
         }
       }
     }

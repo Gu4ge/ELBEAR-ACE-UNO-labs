@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "Diagnostics.h"
 #include <Arduino_FreeRTOS.h>
 
 #include "Timing.h"
@@ -124,5 +125,6 @@ void TaskTiming::End() {
 
   const bool deadlineMissed = static_cast<TickType_t>(endTick - plannedTick_) >= periodTicks_;
 
+  if (deadlineMissed) Alarm(8);
   RecordTiming(id_, executionUs, jitterUs_, deadlineMissed, releaseDelayTicks_);
 }

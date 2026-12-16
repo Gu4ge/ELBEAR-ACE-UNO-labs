@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "Node.h"
 
 #include "RTOS.h"
 #include "Config.h"
@@ -12,6 +13,7 @@ void setup() {
   Serial.begin(UART_BAUD_RATE);
 
   InitHardware();
+  InitNode();
 
   // Три очереди обмена данными
   // commandQueue - команды от кнопок и UART
@@ -32,7 +34,7 @@ void setup() {
   }
 
   // Начальное время подтверждения активности всех задач
-  // и точку отсчёта начального интервала диагностики
+  // и точку отсчета начального интервала диагностики
   
   InitHeartbeat();
 

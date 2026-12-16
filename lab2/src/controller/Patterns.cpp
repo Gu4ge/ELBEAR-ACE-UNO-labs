@@ -27,7 +27,7 @@ void CalculateWave(LedFrame& frame, const ControllerState& state, uint32_t elaps
   }
 }
 
-// Рассчитывает поочередное включение двух групп по четыре светодиода
+// Рассчитывает поочередное включение двух групп по два светодиода
 // Продолжительность каждой части цикла задается отдельно
 void CalculateGroups(LedFrame& frame, const ControllerState& state, uint32_t elapsedMs) {
   const uint32_t period = state.group1PeriodMs + state.group2PeriodMs;
@@ -73,10 +73,10 @@ void CalculateSlidingWindow(LedFrame& frame, const ControllerState& state, uint3
   }
 }
 
-// Рассчитывает встречное движение двух групп по два светодиода
+// Рассчитывает встречное движение двух светодиодов
 // Группы сближаются в центре, затем расходятся к краям
 void CalculateCollision(LedFrame& frame, const ControllerState& state, uint32_t elapsedMs) {
-  constexpr uint8_t GROUP_SIZE = 2;
+  constexpr uint8_t GROUP_SIZE = 1;
 
   const uint32_t phase = elapsedMs % state.periodMs;
 
@@ -87,7 +87,7 @@ void CalculateCollision(LedFrame& frame, const ControllerState& state, uint32_t 
     step = (step + 2) % 4;
   }
 
-  const uint8_t offset = step <= 2 ? step : 4 - step;
+  const uint8_t offset = (step == 1 || step == 2) ? 1 : 0;
 
   const uint8_t level = MAX_LED_LEVEL * state.brightness / 100;
 
@@ -102,15 +102,5 @@ void CalculateCollision(LedFrame& frame, const ControllerState& state, uint32_t 
 
     frame.levels[leftIndex] = level;
     frame.levels[rightIndex] = level;
-  }
-}
-
-// Формирует световой код ошибки по битам faultCode
-// Установленный бит включает соответствующий светодиод на максимальную яркость
-void CalculateFaultPattern(LedFrame& frame, uint8_t faultCode) {
-  for (uint8_t i = 0; i < LED_COUNT; ++i) {
-    const bool active = (faultCode & (1U << i)) != 0;
-
-    frame.levels[i] = active ? MAX_LED_LEVEL : 0;
   }
 }

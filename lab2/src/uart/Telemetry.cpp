@@ -43,7 +43,7 @@ void ReportStartup() {
     state.readyReported = QueueText("READY\r\n");
 }
 
-// Сообщает об изменении кода ошибки или снятии аварии
+// Сообщает о первом переходе в Safe
 void ReportFaultChanges() {
   const uint8_t code = GetFaultCode();
 

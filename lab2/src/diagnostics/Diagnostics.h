@@ -77,11 +77,11 @@ void SyncFaultState(ControllerState& state);
 // Включает имитацию отказа указанной задачи через отключение ее heartbeat
 bool InjectFault(int32_t taskNumber);
 
-// Запрашивает восстановление после обнаруженного имитируемого отказа
+// Отменяет имитацию до фиксации отказа
 bool RequestClearFault();
 
-// Проверяет, ожидается ли завершение восстановления после CLEAR
-bool IsRecoveryPending();
+// Фиксирует код отказа датчика или нарушения срока задачи
+void Alarm(uint8_t code);
 
 // Проверяет, требуется ли перезапуск контроллера
 bool IsResetRequired();

@@ -14,6 +14,11 @@ struct CommandDescriptor {
 
 // Список поддерживаемых текстовых команд
 static const CommandDescriptor commands[] = {
+  { "SETMODE", CommandType::AutoManual, true },
+  { "SETANGEL", CommandType::Angle, true },
+  { "SETANGLE", CommandType::Angle, true },
+  { "CALIBRATE", CommandType::Calibrate, true },
+  { "FAULTSENSOR", CommandType::SensorFault, true },
   { "MODE", CommandType::SetMode, true },
   { "SPEED", CommandType::SetSpeed, true },
   { "BRIGHT", CommandType::SetBrightness, true },
@@ -53,7 +58,21 @@ bool ParseCommand(const char* text, Command& cmd) {
 
     int32_t value = 0;
 
-    if (descriptor.requiresValue) {
+    if (descriptor.type == CommandType::AutoManual ||
+        descriptor.type == CommandType::Calibrate || descriptor.type == CommandType::SensorFault) {
+      size_t n = strcspn(argument, " \t\r\n");
+      const char* rest = argument + n;
+      while (isspace(static_cast<unsigned char>(*rest))) ++rest;
+      if (*rest) return false;
+      auto match = [&](const char* s) { return strlen(s) == n && !strncmp(argument, s, n); };
+      if (descriptor.type == CommandType::AutoManual) {
+        if (match("AUTO")) value = 0;
+        else if (match("MANUAL")) value = 1;
+        else return false;
+      } else if (match("HC-SR04") || match("SR04")) value = 6;
+      else if (match("HC-SR505") || match("HC-SR501") || match("PIR")) value = 7;
+      else return false;
+    } else if (descriptor.requiresValue) {
       char* end = nullptr;
 
       errno = 0;

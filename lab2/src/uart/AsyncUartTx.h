@@ -8,5 +8,5 @@ extern UartTxBuffer uartTx;
 // Разрешает прерывание готовности передатчика UART
 void StartUartTx();
 
-// Передаёт очередной байт из буфера при готовности UART
+// Передает очередной байт из буфера при готовности UART
 void ServiceUartTxInterrupt();

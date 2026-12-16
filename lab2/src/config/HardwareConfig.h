@@ -3,9 +3,9 @@
 #include <stdint.h>
 #include "Config.h"
 
-// Номера выводов D2–D9 на плате для подключения светодиодов
+// Номера выводов D2–D5 на плате для подключения светодиодов
 // Используются обозначения платы, а не номера GPIO микроконтроллера
-constexpr uint8_t LED_PINS[LED_COUNT] = {2, 3, 4, 5, 6, 7, 8, 9};
+constexpr uint8_t LED_PINS[LED_COUNT] = {2, 3, 4, 5};
 
 // Вывод D10 для кнопки переключения режима
 constexpr uint8_t BUTTON_MODE_PIN = 10;
